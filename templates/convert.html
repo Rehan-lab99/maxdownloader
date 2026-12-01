@@ -1,0 +1,68 @@
+{% extends "tool_base.html" %}
+{% block body_attrs %} class="yt"{% endblock %}
+{% block form %}
+<form id="form" class="dropform" novalidate>
+  <label class="dropzone" id="drop" for="file" tabindex="0">
+    <input type="file" id="file" accept="video/*,audio/*,.mkv,.mp4,.mov,.avi,.webm,.3gp,.m4a,.wav,.flac,.ogg,.aac,.opus" class="sr-only">
+    <strong id="dropmain">Drop a video here, or press to choose a file</strong>
+    <span id="dropsub">Up to {{ max_upload_mb }} MB. MP4, MKV, MOV, WebM, M4A, WAV and more.</span>
+  </label>
+  <fieldset class="kbps"><legend>Quality</legend>
+    <label><input type="radio" name="kbps" value="128"><span>128 kbps<small>smallest</small></span></label>
+    <label><input type="radio" name="kbps" value="192" checked><span>192 kbps<small>balanced</small></span></label>
+    <label><input type="radio" name="kbps" value="320"><span>320 kbps<small>highest</small></span></label>
+  </fieldset>
+  <button type="submit" id="go" class="primary">Convert to MP3</button>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+{% endblock %}
+{% block results %}<div id="result" aria-label="Result"></div>{% endblock %}
+{% block tool_script %}
+<script>
+(() => {
+  const MAX = {{ max_upload_mb }} * 1024 * 1024;
+  const form = document.getElementById('form'), drop = document.getElementById('drop'), fileInput = document.getElementById('file');
+  const goBtn = document.getElementById('go'), statusEl = document.getElementById('status');
+  const dropMain = document.getElementById('dropmain'), dropSub = document.getElementById('dropsub');
+  const bar = window.mdBar(form, 'after');
+  let file = null;
+  function setStatus(t, err = false) { statusEl.textContent = t; statusEl.classList.toggle('is-error', err); }
+  const size = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  function choose(f) {
+    if (!f) return;
+    if (f.size > MAX) { setStatus(`That file is ${size(f.size)}. The limit is {{ max_upload_mb }} MB.`, true); return; }
+    file = f; setStatus(''); dropMain.textContent = f.name; dropSub.textContent = size(f.size) + '. Press to choose another file.'; drop.classList.add('has-file');
+  }
+  fileInput.addEventListener('change', () => choose(fileInput.files[0]));
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => choose(e.dataTransfer.files[0]));
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!file) { setStatus('Choose a file first.', true); return; }
+    const kbps = form.querySelector('input[name=kbps]:checked').value;
+    const data = new FormData(); data.append('file', file); data.append('kbps', kbps);
+    const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/convert'); xhr.responseType = 'blob';
+    goBtn.disabled = true; goBtn.textContent = 'Working…'; setStatus(''); bar.set(0, 'Uploading 0%');
+    xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) bar.set(ev.loaded / ev.total, `Uploading ${Math.round(ev.loaded / ev.total * 100)}%`); };
+    xhr.upload.onload = () => bar.wait('Converting to MP3. Longer files take longer…');
+    const finish = () => { goBtn.disabled = false; goBtn.textContent = 'Convert to MP3'; };
+    xhr.onerror = () => { bar.end(); finish(); setStatus("Couldn't reach the server. Check your connection and try again.", true); };
+    xhr.onload = async () => {
+      if (xhr.status !== 200) {
+        let msg = `Something went wrong (code ${xhr.status}). Please try again.`;
+        try { msg = JSON.parse(await xhr.response.text()).error || msg; } catch (_) {}
+        bar.end(); finish(); setStatus(msg, true); return;
+      }
+      const cd = (xhr.getResponseHeader('Content-Disposition') || '').match(/filename="?([^";]+)"?/i);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(xhr.response); a.download = cd ? cd[1] : 'audio.mp3';
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 15000);
+      bar.done('Done. Check your Downloads folder.'); finish(); setStatus(`Saved as MP3, ${kbps} kbps.`);
+    };
+    xhr.send(data);
+  });
+})();
+</script>
+{% endblock %}

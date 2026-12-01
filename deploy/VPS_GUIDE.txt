@@ -1,0 +1,62 @@
+MaxDownloader on a VPS, step by step
+====================================
+Time: about 45 minutes. You need: the VPS login (IP address and root password), your domain's DNS panel, and the zip file.
+
+A. Before you buy or start
+ 1. Choose Ubuntu 22.04 or 24.04 (or Debian 12) with root access and NO control panel (no cPanel / WHM / Plesk).
+    A control panel uses ports 80 and 443, which this setup needs. If the plan only offers CentOS/AlmaLinux, ask for Ubuntu instead.
+ 2. 2 vCPU and 2 GB RAM is enough. 4 GB is comfortable.
+ 3. A day before the move, lower the TTL of your DNS records to 300 seconds (5 minutes), so the switch is quick.
+
+B. Connect and upload (on your Windows PC, in PowerShell)
+ 1. ssh root@YOUR_SERVER_IP            (type "yes" the first time, then the password)
+ 2. Open a second PowerShell window on your PC and upload the zip:
+      scp "C:\path\to\yt-saver-seo.zip" root@YOUR_SERVER_IP:/root/
+
+C. Install (on the server)
+ 1. apt-get update && apt-get install -y unzip
+ 2. cd /root && unzip yt-saver-seo.zip && cd yt-saver
+ 3. bash deploy/setup_vps.sh --domain maxdownloader.in --email you@gmail.com
+    It prints what it does in 7 steps and ends with "Done". It keeps www.maxdownloader.in as the main address and redirects
+    maxdownloader.in to it (add --apex-canonical to do the opposite). Use the same choice your site has today.
+ 4. Check that the app runs:   curl -I http://127.0.0.1:8000/     (should say HTTP/1.1 200)
+
+D. Point the domain to the server (at your domain's DNS panel)
+ 1. A record, name @    -> YOUR_SERVER_IP
+ 2. A record, name www  -> YOUR_SERVER_IP
+ 3. Delete the old records that pointed to Render (a CNAME to onrender.com), and any AAAA record that is not for this server.
+ 4. Wait 5 to 30 minutes. Caddy then gets the HTTPS certificate by itself (ports 80 and 443 must be reachable).
+ 5. Open https://www.maxdownloader.in . If it opens with the lock icon, the move worked.
+    Keep the Render service running until this works, then you can delete it (after 2 or 3 stable days).
+
+E. Check everything
+ 1. Read your keys:   grep -E "HEALTH_KEY|WORKER_KEY" /etc/maxdownloader/maxdownloader.env
+ 2. Open:  https://www.maxdownloader.in/api/cookie-check?key=YOUR_HEALTH_KEY&all=1&fresh=1
+    It shows YouTube, Instagram, Pinterest, Twitter, Facebook and the other sites one by one, with the reason when one fails.
+ 3. Try one real link in each tool.
+
+F. YouTube
+ - YouTube is switched on (YT_PAUSED=0). The server tries it first. Sites like YouTube often block hosting IP addresses.
+   If the check in E says YouTube is blocked, the pages show a polite notice, and the server stops asking for 10 minutes at a time.
+ - Backup: run home_worker.bat on your Windows PC (see HOME_WORKER.txt). Whenever it is on and YouTube blocks the server,
+   the PC does the YouTube work. When it is off, the other tools keep working.
+
+G. Later
+ - Update the site:  upload the new zip with scp, then   bash /opt/maxdownloader/deploy/update.sh /root/NEW.zip
+   (it keeps a copy of the old version in /opt/maxdownloader.backup.*)
+ - Change a setting: edit /etc/maxdownloader/maxdownloader.env, then   systemctl restart maxdownloader
+ - Instagram / Facebook / YouTube cookies: copy the cookies.txt to /etc/maxdownloader/, run
+      chown root:maxdl /etc/maxdownloader/*.txt && chmod 640 /etc/maxdownloader/*.txt
+   remove the # in front of the matching line in the settings file, and restart.
+ - Look at the logs:   journalctl -u maxdownloader -n 100 --no-pager      (the app)      journalctl -u caddy -n 50 --no-pager      (HTTPS)
+ - Status:             systemctl status maxdownloader        systemctl status caddy
+
+H. If something goes wrong
+ - "502 Bad Gateway" in the browser: the app is down. Run: systemctl restart maxdownloader, then read the logs.
+ - No HTTPS certificate: the DNS records are not pointing to this server yet, or ports 80/443 are blocked at the provider's firewall panel.
+ - The site shows the old version: Ctrl+F5, or you forgot to run update.sh.
+ - Never share the settings file. It contains your keys.
+
+I. Search Console
+ - The address stays the same, so nothing changes. Open Search Console later and check Pages and Crawl stats. Keep SITE_URL the same
+   as the main address (www or not) and do not change it again.

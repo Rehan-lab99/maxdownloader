@@ -1,0 +1,4 @@
+What is on the server and what to keep a copy of:
+- /etc/maxdownloader/maxdownloader.env   your settings and secrets (HEALTH_KEY, WORKER_KEY). Copy it to a safe place.
+- /etc/maxdownloader/*.txt               cookies files, if you use them.
+The site itself has no database: everything else comes from the zip.

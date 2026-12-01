@@ -1,0 +1,36 @@
+YouTube from your own computer (free)
+=====================================
+YouTube blocks the IP addresses of hosting companies (Render), but accepts a normal home internet connection.
+So the YouTube part runs on YOUR computer, and the website on Render passes YouTube requests to it.
+Cost: only electricity. The computer and the window must stay on while people use the YouTube tools.
+
+One-time setup
+1. On the website server, set:
+   - On the VPS (setup_vps.sh did this for you): WORKER_KEY and YT_WORKER_FALLBACK=1 are already in /etc/maxdownloader/maxdownloader.env.
+     The server tries YouTube itself first, and uses your computer only when YouTube blocks the server.
+     Read the key with:  sudo grep WORKER_KEY /etc/maxdownloader/maxdownloader.env
+   - On Render instead: add WORKER_KEY (a long random secret) and YT_USE_WORKER=1, and remove YT_PAUSED. Save. Render redeploys.
+2. On your Windows computer, open Command Prompt and install the free tunnel program once:
+     winget install --id Cloudflare.cloudflared
+   Then close the Command Prompt window (so the new program is found).
+3. Put the project folder on that computer and double-click home_worker.bat.
+   Type the same WORKER_KEY when it asks. (SITE_URL is https://www.maxdownloader.in unless you changed the main address.) Keep the window open.
+4. The window shows "Tunnel address: https://....trycloudflare.com" and then "website answered 200: connected".
+   Within a few seconds the YouTube pages on the website lose the "offline" notice.
+
+How it behaves
+- Close the window, shut down the computer or lose internet: the YouTube pages show a polite "offline" notice again after at most
+  90 seconds, and the other tools keep working.
+- The tunnel address changes every time you restart. You never type it: the program tells the website by itself every 30 seconds.
+- Only /worker/... addresses answer on your computer, and only with the secret key. The rest of the site is not exposed through the tunnel.
+- Check it: https://maxdownloader.in/api/cookie-check?key=<HEALTH_KEY>&only=youtube&fresh=1 says "home worker connected".
+
+If it does not connect
+- "cloudflared was not found": step 2 was not done, or the window was not reopened afterwards.
+- "the website refused it": WORKER_KEY differs between Render and the computer, or YT_USE_WORKER is not 1 on Render.
+- YouTube still fails: read the lines the home computer window prints, and send them for help.
+
+Good to know
+- A free "quick tunnel" is meant for testing and has no uptime promise. If it turns out flaky, a named Cloudflare tunnel (also free, needs
+  the domain's DNS on Cloudflare) is the stable upgrade.
+- Heavy use from one home connection can make YouTube slow it down. Fine for a small site.
